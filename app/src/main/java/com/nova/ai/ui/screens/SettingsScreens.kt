@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -57,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -297,7 +300,14 @@ class ModelsViewModel @Inject constructor(
     fun maskedKey(id: ProviderId) = keys.masked(id.keyName)
     fun hasBrave() = keys.has(SecureKeyStore.BRAVE)
 
-    fun saveKey(id: ProviderId, value: String) { keys.put(id.keyName, value); _status.value = true to "${id.label} key saved securely" }
+    fun saveKey(id: ProviderId, value: String) {
+        _status.value = try {
+            keys.put(id.keyName, value)
+            if (keys.get(id.keyName) == value.trim()) true to "${id.label} key saved securely ✓" else false to "Key could not be stored. Try again."
+        } catch (e: Exception) {
+            false to "Couldn't save the key: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
     fun clearKey(id: ProviderId) { keys.remove(id.keyName); _status.value = true to "${id.label} key removed" }
     fun saveBrave(value: String) { keys.put(SecureKeyStore.BRAVE, value); _status.value = true to "Web search key saved" }
     fun clearBrave() { keys.remove(SecureKeyStore.BRAVE) }
@@ -346,8 +356,10 @@ fun ModelsScreen(onBack: () -> Unit, vm: ModelsViewModel = hiltViewModel()) {
     val working by vm.working.collectAsStateWithLifecycle()
     @Suppress("UNUSED_VARIABLE") val keyVersion by vm.keyVersion.collectAsStateWithLifecycle()
 
-    NovaScaffold(title = "AI models & API keys", onBack = onBack) { padding ->
-        LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(status) { status?.let { snackbar.showSnackbar(it.second) } }
+    NovaScaffold(title = "AI models & API keys", onBack = onBack, snackbar = snackbar) { padding ->
+        LazyColumn(Modifier.padding(padding).imePadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Text("Active provider", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -410,10 +422,18 @@ private fun ProviderCard(p: ProviderId, s: AppSettings, vm: ModelsViewModel, fet
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(key, { key = it }, label = { Text("${p.label.substringBefore(" (")} API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        Row {
-            TextButton(onClick = { vm.saveKey(p, key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
-            if (vm.hasKey(p)) TextButton(onClick = { vm.clearKey(p) }) { Text("Remove key") }
+        OutlinedTextField(
+            key, { key = it.filter { c -> !c.isWhitespace() } },
+            label = { Text("${p.label.substringBefore(" (")} API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (key.isNotBlank()) { vm.saveKey(p, key); key = "" } }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { vm.saveKey(p, key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
+            if (vm.hasKey(p)) OutlinedButton(onClick = { vm.clearKey(p) }) { Text("Remove key") }
         }
         if (p != ProviderId.GEMINI) {
             OutlinedTextField(
