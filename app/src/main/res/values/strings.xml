@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NOVA AI</string>
+    <string name="accessibility_label">NOVA AI navigation actions</string>
+    <string name="accessibility_description">Lets NOVA perform system navigation actions you ask for in chat or voice: Back, Home, Recents, open the notification shade or quick settings, lock screen and take a screenshot. NOVA does not read screen content, does not record what you type and only acts when you ask. You can turn this off at any time.</string>
+    <string name="notification_listener_label">NOVA AI notification access</string>
+</resources>

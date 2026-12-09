@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Four-point "nova" star with a small companion spark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M54,28 C56,46 62,52 80,54 C62,56 56,62 54,80 C52,62 46,56 28,54 C46,52 52,46 54,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="30" android:startY="30"
+                android:endX="78" android:endY="78">
+                <item android:offset="0" android:color="#FFB9AFFF" />
+                <item android:offset="1" android:color="#FF3DD9EB" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M74,30 C74.6,34 76,35.4 80,36 C76,36.6 74.6,38 74,42 C73.4,38 72,36.6 68,36 C72,35.4 73.4,34 74,30 Z" />
+</vector>
