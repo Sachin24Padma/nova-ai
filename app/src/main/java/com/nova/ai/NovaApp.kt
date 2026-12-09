@@ -20,6 +20,7 @@ class NovaApp : Application(), Configuration.Provider {
     @Inject lateinit var notifications: NotificationHelper
     @Inject lateinit var logs: ActivityLogRepository
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var diagnostics: com.nova.ai.diagnostics.Diagnostics
     @Inject lateinit var greeting: com.nova.ai.greeting.GreetingScheduler
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -29,6 +30,7 @@ class NovaApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        diagnostics.installCrashLogger()
         notifications.createChannels()
         appScope.launch {
             runCatching { logs.prune(settings.current().logRetentionDays) }

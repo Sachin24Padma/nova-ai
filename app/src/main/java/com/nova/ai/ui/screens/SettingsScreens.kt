@@ -127,7 +127,16 @@ class SettingsViewModel @Inject constructor(
     private val logs: ActivityLogRepository,
     private val greeting: com.nova.ai.greeting.GreetingScheduler,
     val tts: com.nova.ai.voice.TtsController,
+    private val diagnostics: com.nova.ai.diagnostics.Diagnostics,
 ) : ViewModel() {
+    val report = MutableStateFlow<String?>(null)
+    val checking = MutableStateFlow(false)
+    fun runDiagnostics() = viewModelScope.launch {
+        checking.value = true
+        report.value = runCatching { diagnostics.run() }.getOrElse { "Diagnostics failed: ${it.message}" }
+        checking.value = false
+    }
+
     val settings = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
@@ -152,6 +161,7 @@ class SettingsViewModel @Inject constructor(
         _message.value = "Deleted $what"
     }
 
+    fun notify(text: String) { _message.value = text }
     fun consumeMessage() { _message.value = null }
 
     fun updateGreeting(transform: (AppSettings) -> AppSettings) = viewModelScope.launch {
@@ -244,6 +254,20 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, vm: Setting
                     ToggleRow("Good-morning greeting", "Every day NOVA says good morning and reads the weather aloud, even with the screen locked.", s.greetingEnabled) { on -> vm.updateGreeting { it.copy(greetingEnabled = on) } }
                     OutlinedTextField(timeDraft, { v -> timeDraft = v; if (Regex("([01]\\d|2[0-3]):[0-5]\\d").matches(v)) vm.updateGreeting { it.copy(greetingTime = v) } }, label = { Text("Time (24-hour, e.g. 07:00)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("It speaks through the phone speaker at your media volume. Set a city first, otherwise the weather is skipped.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item { SectionTitle("Something not working? Run self-check") }
+            item {
+                val report by vm.report.collectAsStateWithLifecycle()
+                val checking by vm.checking.collectAsStateWithLifecycle()
+                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                GlassCard {
+                    Text("Tests your AI key, microphone, voice, permissions and shows the last crash. Nothing personal is included.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        Button(onClick = { vm.runDiagnostics() }, enabled = !checking) { Text(if (checking) "Checking…" else "Run self-check") }
+                        report?.let { r -> OutlinedButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(r)); vm.notify("Report copied — paste it to Claude") }) { Text("Copy report") } }
+                    }
+                    report?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
                 }
             }
             item { SectionTitle("Appearance") }
