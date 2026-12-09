@@ -34,6 +34,7 @@ object InstalledApps {
     /** Turns spoken text like "व्हाट्सएप खोलो" or "open whatsapp please" into a plain app name. */
     fun normalizeQuery(raw: String): String {
         var q = raw.trim().lowercase()
+        if ('.' in q && ' ' !in q) return q // package name
         aliases.entries.sortedByDescending { it.key.length }.forEach { (k, v) -> if (q.contains(k)) q = q.replace(k, " $v ") }
         q = fillers.replace(q, " ").replace(Regex("\\s+"), " ").trim()
         return q.ifEmpty { raw.trim().lowercase() }
