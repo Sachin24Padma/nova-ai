@@ -13,6 +13,17 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- On-time reminders; user can revoke in system settings (falls back to inexact) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Hands-free "Nova" mode: a visible foreground service with a persistent notification -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Voice calls / messages to your contacts (each optional; NOVA falls back to opening the dialer / SMS app) -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Optional: lets NOVA open apps for you while another app is on screen -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Re-arm reminders after a reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -64,6 +75,20 @@
         <receiver
             android:name=".productivity.ReminderReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".greeting.GreetingReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".voice.ListenService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".greeting.GreetingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <receiver
             android:name=".productivity.BootReceiver"

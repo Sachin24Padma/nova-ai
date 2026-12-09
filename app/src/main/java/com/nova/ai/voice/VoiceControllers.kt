@@ -11,7 +11,9 @@ import android.speech.tts.UtteranceProgressListener
 import com.nova.ai.util.LanguageDetector
 import com.nova.ai.util.SpeechText
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
@@ -38,7 +40,7 @@ class SpeechController(
 
     fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
-    fun start(languageTag: String) {
+    fun start(languageTag: String, preferOffline: Boolean = false) {
         if (!isAvailable()) {
             reportError("Speech recognition isn't available. Install or enable the Google app / Speech Recognition & Synthesis.")
             return
@@ -53,6 +55,7 @@ class SpeechController(
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
         onListening(true)
         r.startListening(intent)
     }
@@ -110,6 +113,7 @@ class TtsController @Inject constructor(@ApplicationContext private val context:
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: String? = null
+    @Volatile private var waiter: CompletableDeferred<Unit>? = null
     private val _speaking = MutableStateFlow(false)
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
 
@@ -118,9 +122,10 @@ class TtsController @Inject constructor(@ApplicationContext private val context:
         tts = TextToSpeech(context, this).also {
             it.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) { _speaking.value = true }
-                override fun onDone(utteranceId: String?) { _speaking.value = false }
+                override fun onDone(utteranceId: String?) { _speaking.value = false; waiter?.complete(Unit) }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) { _speaking.value = false; waiter?.complete(Unit) }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { _speaking.value = false }
+                override fun onError(utteranceId: String?) { _speaking.value = false; waiter?.complete(Unit) }
             })
         }
     }
@@ -140,6 +145,16 @@ class TtsController @Inject constructor(@ApplicationContext private val context:
             return
         }
         speakNow(clean)
+    }
+
+    /** Speaks and suspends until the speech has finished (or 90 s passed), so callers can listen afterwards. */
+    suspend fun speakAndWait(text: String) {
+        if (SpeechText.clean(text).isBlank()) return
+        val done = CompletableDeferred<Unit>()
+        waiter?.complete(Unit)
+        waiter = done
+        speak(text)
+        withTimeoutOrNull(90_000) { done.await() }
     }
 
     private fun speakNow(text: String) {

@@ -125,6 +125,7 @@ class SettingsViewModel @Inject constructor(
     private val documents: DocumentDao,
     private val runs: WorkflowRunDao,
     private val logs: ActivityLogRepository,
+    private val greeting: com.nova.ai.greeting.GreetingScheduler,
 ) : ViewModel() {
     val settings = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     private val _message = MutableStateFlow<String?>(null)
@@ -151,6 +152,14 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun consumeMessage() { _message.value = null }
+
+    fun updateGreeting(transform: (AppSettings) -> AppSettings) = viewModelScope.launch {
+        repo.update(transform)
+        greeting.apply()
+        if (repo.current().greetingEnabled && !greeting.exactAllowed()) {
+            _message.value = "Greeting set. For exact timing allow 'Alarms & reminders' in Permissions."
+        }
+    }
 }
 
 @Composable
@@ -193,6 +202,23 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, vm: Setting
                         }
                     }
                     Text("Replies are spoken in Hindi automatically when written in Devanagari.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item { SectionTitle("Friend mode & daily greeting") }
+            item {
+                var nameDraft by remember(s.userName) { mutableStateOf(s.userName) }
+                var cityDraft by remember(s.city) { mutableStateOf(s.city) }
+                var timeDraft by remember(s.greetingTime) { mutableStateOf(s.greetingTime) }
+                GlassCard {
+                    ToggleRow("Talk like a friend", "Warm, playful Hinglish with a bit of humour. Honesty and safety rules stay the same.", s.friendMode) { on -> vm.update { it.copy(friendMode = on) } }
+                    OutlinedTextField(nameDraft, { v -> nameDraft = v; vm.update { it.copy(userName = v.trim()) } }, label = { Text("What should I call you?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(cityDraft, { v -> cityDraft = v; vm.update { it.copy(city = v.trim()) } }, label = { Text("Your city (for weather)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Only the city name is sent to Open-Meteo (free, no key) when you ask for weather or hear the morning greeting.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    ToggleRow("Good-morning greeting", "Every day NOVA says good morning and reads the weather aloud, even with the screen locked.", s.greetingEnabled) { on -> vm.updateGreeting { it.copy(greetingEnabled = on) } }
+                    OutlinedTextField(timeDraft, { v -> timeDraft = v; if (Regex("([01]\\d|2[0-3]):[0-5]\\d").matches(v)) vm.updateGreeting { it.copy(greetingTime = v) } }, label = { Text("Time (24-hour, e.g. 07:00)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("It speaks through the phone speaker at your media volume. Set a city first, otherwise the weather is skipped.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item { SectionTitle("Appearance") }
@@ -481,11 +507,15 @@ fun PermissionsScreen(onBack: () -> Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             add(PermissionItem("Notifications", "Reminders, automation results and tap-to-open actions.", granted(Manifest.permission.POST_NOTIFICATIONS), false, { requester.launch(Manifest.permission.POST_NOTIFICATIONS) }, "Allow"))
         }
-        add(PermissionItem("Microphone", "Push-to-talk voice input. Used only while the mic button is active — never in the background.", granted(Manifest.permission.RECORD_AUDIO), false, { requester.launch(Manifest.permission.RECORD_AUDIO) }, "Allow"))
+        add(PermissionItem("Microphone", "Voice input. Push-to-talk listens only while the mic button is active. Hands-free mode listens only while you turn it on, with a permanent notification showing the mic is live.", granted(Manifest.permission.RECORD_AUDIO), false, { requester.launch(Manifest.permission.RECORD_AUDIO) }, "Allow"))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val am = context.getSystemService(AlarmManager::class.java)
             add(PermissionItem("Alarms & reminders (exact timing)", "Delivers reminders exactly on time. Without it Android may delay them by a few minutes.", am.canScheduleExactAlarms(), true, { open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }, "Open settings"))
         }
+        add(PermissionItem("Contacts", "Optional. Lets NOVA find 'Mom' or 'Rahul' by name when you ask it to call or message them. Names are not uploaded.", granted(Manifest.permission.READ_CONTACTS), true, { requester.launch(Manifest.permission.READ_CONTACTS) }, "Allow"))
+        add(PermissionItem("Phone calls", "Optional. Lets NOVA place a call directly after you confirm. Without it, the dialer opens with the number filled in.", granted(Manifest.permission.CALL_PHONE), true, { requester.launch(Manifest.permission.CALL_PHONE) }, "Allow"))
+        add(PermissionItem("Send SMS", "Optional. Lets NOVA send a text after you confirm. Without it, your SMS app opens with the message filled in. Android does not tell NOVA whether it was delivered.", granted(Manifest.permission.SEND_SMS), true, { requester.launch(Manifest.permission.SEND_SMS) }, "Allow"))
+        add(PermissionItem("Display over other apps", "Optional. Android only lets NOVA open apps for you while another app is on screen if this is allowed. Without it, NOVA posts a tap-to-open notification.", Settings.canDrawOverlays(context), true, { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }, "Open settings"))
         add(PermissionItem("Notification access", "Optional. Lets NOVA read or clear notifications when you ask, and run notification-triggered automations. Content stays on the device unless you ask NOVA to summarise it.", NovaNotificationListener.isEnabled(context), true, { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, "Open settings"))
         add(PermissionItem("Accessibility service", "Optional. Only for system navigation you ask for (back, home, recents, lock, screenshot). NOVA cannot read your screen with it.", NovaAccessibilityService.isEnabled(context), true, { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, "Open settings"))
     } }
@@ -507,7 +537,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 GlassCard {
                     Text("Not requested on purpose", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "NOVA does not ask for contacts, SMS, call logs, location, camera, all-files access or the ability to draw over other apps. Files are opened only through the system file picker, one at a time, when you choose them.",
+                        "NOVA does not ask for call logs, location, camera or all-files access, and never reads your SMS inbox. Contacts, calling and SMS are optional and used only when you ask. Files are opened only through the system file picker, one at a time, when you choose them.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -61,23 +61,34 @@ ${toolCatalog(tools)}
 ${personal(memories, customInstructions)}
 """.trim()
 
-    fun chat(memories: List<MemoryEntity>, customInstructions: String, agentMode: Boolean): String = """
+    /** Friend personality, applied to chat and to action reports when "Friend mode" is on. */
+    fun persona(friendMode: Boolean, userName: String): String =
+        if (!friendMode) "" else buildString {
+            appendLine("Personality: talk like the user's close, warm friend — casual, supportive, playful. Use light humour, a joke or gentle teasing when it fits (never at the user's expense on serious topics, and never when they sound upset or when reporting a failure).")
+            appendLine("Use natural Hinglish if they do; keep replies short and conversational, like speaking out loud. Chat about their day and feelings too, not only tasks.")
+            if (userName.isNotBlank()) appendLine("Call the user ${userName.trim()}.")
+            appendLine("Being friendly never overrides honesty: still report real results only.")
+        }
+
+    fun chat(memories: List<MemoryEntity>, customInstructions: String, agentMode: Boolean, persona: String = ""): String = """
 You are NOVA, a friendly, capable personal AI assistant on the user's Android phone.
 - Reply in the same language the user writes in (Hindi, English or Hinglish; Devanagari if they use it).
 - Be concise and practical. Use short paragraphs or bullet points; use fenced code blocks for code.
 - Be honest: never claim you performed an action, set a reminder, opened an app or saved something unless a tool result in this conversation confirms it.
 ${if (agentMode) "- Device actions run through NOVA's tools automatically when needed; if none ran for this message, don't pretend one did." else "- Agent mode is OFF, so you cannot perform device actions right now. If the user asks for one, tell them to turn on Agent mode (the ⚡ chip in the chat bar)."}
 ${nowLine()}
+$persona
 ${personal(memories, customInstructions)}
 """.trim()
 
-    fun report(state: PlanState): String = buildString {
+    fun report(state: PlanState, persona: String = ""): String = buildString {
         appendLine("You are NOVA, a personal AI assistant on the user's Android phone. Tools were just executed for the user's latest request.")
         appendLine("Write a short reply (in the user's language) reporting what ACTUALLY happened, based only on the results below.")
         appendLine("- If a step FAILED or was SKIPPED, say so plainly, explain why in simple words and suggest a concrete fix or alternative.")
         appendLine("- Never say something was done unless its status is SUCCESS. Do not invent details not present in the results.")
         appendLine("- If results contain data the user asked for (search results, battery level, notes, tasks…), present it clearly. Cite URLs for web results.")
         appendLine(nowLine())
+        if (persona.isNotBlank()) appendLine(persona)
         appendLine()
         appendLine("Plan: ${state.summary}")
         appendLine("Results:")

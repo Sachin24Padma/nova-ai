@@ -45,6 +45,11 @@ data class AppSettings(
     val disabledTools: Set<String> = emptySet(),
     val useMemory: Boolean = true,
     val onboardingDone: Boolean = false,
+    val friendMode: Boolean = true,
+    val userName: String = "",
+    val city: String = "",
+    val greetingEnabled: Boolean = false,
+    val greetingTime: String = "07:00",
 ) {
     fun modelFor(id: ProviderId): String = when (id) {
         ProviderId.OPENAI -> openAiModel
@@ -97,6 +102,11 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         val DISABLED_TOOLS = stringSetPreferencesKey("disabled_tools")
         val USE_MEMORY = booleanPreferencesKey("use_memory")
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
+        val FRIEND = booleanPreferencesKey("friend_mode")
+        val USER_NAME = stringPreferencesKey("user_name")
+        val CITY = stringPreferencesKey("city")
+        val GREETING = booleanPreferencesKey("greeting_enabled")
+        val GREETING_TIME = stringPreferencesKey("greeting_time")
     }
 
     private fun Preferences.toSettings(): AppSettings {
@@ -122,6 +132,11 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             disabledTools = this[K.DISABLED_TOOLS] ?: d.disabledTools,
             useMemory = this[K.USE_MEMORY] ?: d.useMemory,
             onboardingDone = this[K.ONBOARDING] ?: d.onboardingDone,
+            friendMode = this[K.FRIEND] ?: d.friendMode,
+            userName = this[K.USER_NAME] ?: d.userName,
+            city = this[K.CITY] ?: d.city,
+            greetingEnabled = this[K.GREETING] ?: d.greetingEnabled,
+            greetingTime = this[K.GREETING_TIME] ?: d.greetingTime,
         )
     }
 
@@ -146,5 +161,10 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         this[K.DISABLED_TOOLS] = s.disabledTools
         this[K.USE_MEMORY] = s.useMemory
         this[K.ONBOARDING] = s.onboardingDone
+        this[K.FRIEND] = s.friendMode
+        this[K.USER_NAME] = s.userName
+        this[K.CITY] = s.city
+        this[K.GREETING] = s.greetingEnabled
+        this[K.GREETING_TIME] = s.greetingTime
     }
 }

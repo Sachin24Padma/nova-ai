@@ -3,6 +3,7 @@ package com.nova.ai.device
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import com.nova.ai.agent.ExecContext
 import com.nova.ai.agent.ToolResult
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,7 +24,8 @@ class IntentLauncher @Inject constructor(
 
     fun launch(intent: Intent, label: String, ctx: ExecContext, successMessage: String = "Opened: $label"): ToolResult {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (ctx.background) {
+        val overlayAllowed = Settings.canDrawOverlays(context)
+        if (ctx.background && !overlayAllowed) {
             return if (notifications.actionRequest(label, intent)) {
                 ToolResult.ok("Android doesn't let apps open screens from the background, so NOVA posted a notification — tap it to $label.")
             } else {
@@ -35,6 +37,8 @@ class IntentLauncher @Inject constructor(
             ToolResult.ok(successMessage)
         } catch (e: ActivityNotFoundException) {
             ToolResult.fail("No app on this phone can handle this ($label).")
+        } catch (e: SecurityException) {
+            ToolResult.fail("Android blocked this ($label): ${e.message}")
         }
     }
 }

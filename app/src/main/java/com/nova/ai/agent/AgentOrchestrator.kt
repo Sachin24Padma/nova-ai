@@ -144,12 +144,12 @@ class AgentOrchestrator @Inject constructor(
 
     suspend fun chatRequest(history: List<ChatMessage>): LlmRequest {
         val s = settings.current()
-        return LlmRequest(Prompts.chat(memories(s), s.customInstructions, s.agentMode), history)
+        return LlmRequest(Prompts.chat(memories(s), s.customInstructions, s.agentMode, Prompts.persona(s.friendMode, s.userName)), history)
     }
 
     suspend fun reportRequest(history: List<ChatMessage>, state: PlanState): LlmRequest {
         val s = settings.current()
-        val system = Prompts.report(state) + "\n" + (if (s.customInstructions.isNotBlank()) "User instructions: ${s.customInstructions}" else "")
+        val system = Prompts.report(state, Prompts.persona(s.friendMode, s.userName)) + "\n" + (if (s.customInstructions.isNotBlank()) "User instructions: ${s.customInstructions}" else "")
         return LlmRequest(system, history, temperature = 0.3)
     }
 }

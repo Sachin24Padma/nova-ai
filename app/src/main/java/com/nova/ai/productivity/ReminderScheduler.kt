@@ -83,6 +83,7 @@ interface ReceiverEntryPoint {
     fun reminderDao(): ReminderDao
     fun reminderScheduler(): ReminderScheduler
     fun notifications(): NotificationHelper
+    fun greetingScheduler(): com.nova.ai.greeting.GreetingScheduler
 }
 
 private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -119,6 +120,7 @@ class BootReceiver : BroadcastReceiver() {
         receiverScope.launch {
             try {
                 ep.reminderScheduler().rescheduleAll(ep.notifications())
+                ep.greetingScheduler().apply()
             } finally {
                 pending.finish()
             }

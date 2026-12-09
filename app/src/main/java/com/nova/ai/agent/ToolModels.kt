@@ -35,6 +35,8 @@ data class ToolParam(
 data class ExecContext(
     val background: Boolean = false,
     val source: String = "chat",
+    /** True when the user is actively giving/approving this command (e.g. confirmed by voice), so sensitive tools may run even though the app isn't on screen. Never true for scheduled automations. */
+    val attended: Boolean = false,
 )
 
 data class ToolResult(val success: Boolean, val output: String) {

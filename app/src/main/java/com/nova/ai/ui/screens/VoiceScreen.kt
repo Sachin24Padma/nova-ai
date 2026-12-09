@@ -50,6 +50,8 @@ import com.nova.ai.ui.components.NovaScaffold
 import com.nova.ai.ui.components.RichMessageText
 import com.nova.ai.ui.theme.LocalNovaAccent
 import com.nova.ai.ui.theme.NovaColors
+import com.nova.ai.voice.HandsFree
+import com.nova.ai.voice.HandsFreeState
 import com.nova.ai.voice.SpeechController
 import com.nova.ai.voice.VoiceCommands
 
@@ -65,6 +67,7 @@ fun VoiceScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, vm: ChatViewMo
     val error by vm.error.collectAsStateWithLifecycle()
     val speaking by vm.tts.speaking.collectAsStateWithLifecycle()
 
+    val handsFree by HandsFree.state.collectAsStateWithLifecycle()
     var listening by remember { mutableStateOf(false) }
     var transcript by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf<String?>(null) }
@@ -95,6 +98,10 @@ fun VoiceScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, vm: ChatViewMo
         if (granted) speech.start(settings.voiceLanguage) else hint = "Microphone permission is required for voice. NOVA only listens while the mic button is active."
     }
 
+    val handsFreePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) HandsFree.start(context) else hint = "Microphone permission is required for hands-free mode."
+    }
+
     fun toggleMic() {
         hint = null
         when {
@@ -120,6 +127,29 @@ fun VoiceScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, vm: ChatViewMo
                 listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "en-US" to "English (US)").forEach { (tag, label) ->
                     FilterChip(selected = settings.voiceLanguage == tag, onClick = { setVoiceLanguage(vm, tag) }, label = { Text(label) })
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Hands-free “Nova” mode", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when (handsFree) {
+                            HandsFreeState.OFF -> "Off. Turn on to wake me by saying “Nova”, even from other apps."
+                            HandsFreeState.STANDBY -> "Standby — say “Nova” to wake me. A notification shows the mic is on."
+                            HandsFreeState.AWAKE -> "Awake — say “sleep” to rest, “stop listening” to turn off."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = handsFree != HandsFreeState.OFF,
+                    onCheckedChange = { on ->
+                        if (!on) HandsFree.stop(context)
+                        else if (HandsFree.hasMic(context)) HandsFree.start(context)
+                        else handsFreePermission.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                )
             }
             Spacer(Modifier.height(24.dp))
             NovaOrb(size = 220.dp, active = listening || busy || speaking, level = level)

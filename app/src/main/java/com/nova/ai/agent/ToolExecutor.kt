@@ -46,7 +46,7 @@ class ToolExecutor @Inject constructor(
         if (tool.name in settings.current().disabledTools) {
             return ToolResult.fail("'${tool.title}' is turned off in Tools. Enable it there to use it.")
         }
-        if (ctx.background && tool.risk == RiskLevel.HIGH) {
+        if (ctx.background && !ctx.attended && tool.risk == RiskLevel.HIGH) {
             return ToolResult.fail("Blocked: '${tool.title}' is sensitive and never runs unattended in automations.")
         }
         val missing = tool.permissions.filter {

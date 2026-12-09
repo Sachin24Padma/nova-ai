@@ -2,6 +2,12 @@ package com.nova.ai.di
 
 import com.nova.ai.agent.NovaTool
 import com.nova.ai.tools.AskAiTool
+import com.nova.ai.tools.FindContactTool
+import com.nova.ai.tools.CallTool
+import com.nova.ai.tools.SendSmsTool
+import com.nova.ai.tools.SendEmailTool
+import com.nova.ai.tools.WhatsAppTool
+import com.nova.ai.tools.WeatherTool
 import com.nova.ai.tools.BatteryTool
 import com.nova.ai.tools.CalculatorTool
 import com.nova.ai.tools.CalendarEventTool
@@ -106,4 +112,12 @@ abstract class ToolModule {
     @Binds @IntoSet abstract fun createWorkflow(t: CreateWorkflowTool): NovaTool
     @Binds @IntoSet abstract fun runWorkflow(t: RunWorkflowTool): NovaTool
     @Binds @IntoSet abstract fun listWorkflows(t: ListWorkflowsTool): NovaTool
+
+    // Communication & weather
+    @Binds @IntoSet abstract fun findContact(t: FindContactTool): NovaTool
+    @Binds @IntoSet abstract fun makeCall(t: CallTool): NovaTool
+    @Binds @IntoSet abstract fun sendSms(t: SendSmsTool): NovaTool
+    @Binds @IntoSet abstract fun sendEmail(t: SendEmailTool): NovaTool
+    @Binds @IntoSet abstract fun sendWhatsApp(t: WhatsAppTool): NovaTool
+    @Binds @IntoSet abstract fun weather(t: WeatherTool): NovaTool
 }

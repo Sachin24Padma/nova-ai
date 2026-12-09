@@ -36,6 +36,9 @@ class NotificationHelper @Inject constructor(@ApplicationContext private val con
                 NotificationChannel(CH_ACTIONS, "Action requests", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Actions an automation needs you to tap to complete"
                 },
+                NotificationChannel(CH_LISTENING, "Hands-free voice", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Shown the whole time NOVA's microphone is listening for \"Nova\", and while the morning greeting plays"
+                },
             ),
         )
     }
@@ -108,5 +111,6 @@ class NotificationHelper @Inject constructor(@ApplicationContext private val con
         const val CH_REMINDERS = "nova_reminders"
         const val CH_AUTOMATIONS = "nova_automations"
         const val CH_ACTIONS = "nova_actions"
+        const val CH_LISTENING = "nova_listening"
     }
 }
