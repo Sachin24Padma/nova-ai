@@ -1,6 +1,10 @@
 package com.nova.ai.ui.screens
 
 import android.Manifest
+import androidx.compose.material3.TextButton
+import android.provider.Settings
+import android.net.Uri
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -150,6 +154,16 @@ fun VoiceScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, vm: ChatViewMo
                         else handsFreePermission.launch(Manifest.permission.RECORD_AUDIO)
                     },
                 )
+            }
+            if (!Settings.canDrawOverlays(context)) {
+                Text(
+                    "Dusre apps ke upar se apps kholne ke liye “Display over other apps” allow karna zaroori hai. Iske bina NOVA sirf notification bhejta hai.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NovaColors.Warning,
+                )
+                TextButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("Allow app opening") }
             }
             Spacer(Modifier.height(24.dp))
             NovaOrb(size = 220.dp, active = listening || busy || speaking, level = level)

@@ -93,6 +93,8 @@ class ListenService : Service() {
     private var awake = false
     private var pendingPlan: Pair<Long, PlanState>? = null
     private var unclearCount = 0
+    private var offlineFails = 0
+    private var restarts = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -129,10 +131,14 @@ class ListenService : Service() {
             val text = listenOnce()
             if (text == null) {
                 silent++
-                delay(if (silent < 6) 300L else 3000L)
+                // Offline pack missing / recogniser stuck: after a few empty rounds use the online recogniser and rebuild it.
+                if (!awake && silent % 4 == 0) offlineFails++
+                if (silent % 8 == 0) rebuildRecognizer()
+                delay(if (silent < 6) 500L else 3000L)
                 continue
             }
             silent = 0
+            offlineFails = 0
             try {
                 handle(text)
             } catch (e: CancellationException) {
@@ -149,11 +155,24 @@ class ListenService : Service() {
         val d = CompletableDeferred<String?>()
         heard = d
         val s = settingsRepo.current()
-        speech?.start(s.voiceLanguage, preferOffline = !awake)
+        speech?.start(s.voiceLanguage, preferOffline = !awake && offlineFails < 2)
         val text = withTimeoutOrNull(20_000) { d.await() }
         if (text == null) speech?.cancel()
         heard = null
         return text?.takeIf { it.isNotBlank() }
+    }
+
+    private fun rebuildRecognizer() {
+        restarts++
+        speech?.destroy()
+        speech = SpeechController(
+            this,
+            onPartial = {},
+            onFinal = { heard?.complete(it) },
+            onError = { heard?.complete(null) },
+            onListening = {},
+            onLevel = {},
+        )
     }
 
     private suspend fun speak(text: String) {

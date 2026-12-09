@@ -39,6 +39,9 @@ data class AppSettings(
     val dynamicColor: Boolean = false,
     val autoSpeak: Boolean = true,
     val voiceLanguage: String = "en-IN",
+    val ttsVoice: String = "",
+    val ttsRate: Float = 1.0f,
+    val ttsPitch: Float = 1.1f,
     val customInstructions: String = "",
     val historyWindow: Int = 20,
     val logRetentionDays: Int = 30,
@@ -96,6 +99,9 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
         val AUTO_SPEAK = booleanPreferencesKey("auto_speak")
         val VOICE_LANG = stringPreferencesKey("voice_lang")
+        val TTS_VOICE = stringPreferencesKey("tts_voice")
+        val TTS_RATE = floatPreferencesKey("tts_rate")
+        val TTS_PITCH = floatPreferencesKey("tts_pitch")
         val INSTRUCTIONS = stringPreferencesKey("custom_instructions")
         val HISTORY = intPreferencesKey("history_window")
         val RETENTION = intPreferencesKey("log_retention")
@@ -126,6 +132,9 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             dynamicColor = this[K.DYNAMIC] ?: d.dynamicColor,
             autoSpeak = this[K.AUTO_SPEAK] ?: d.autoSpeak,
             voiceLanguage = this[K.VOICE_LANG] ?: d.voiceLanguage,
+            ttsVoice = this[K.TTS_VOICE] ?: d.ttsVoice,
+            ttsRate = this[K.TTS_RATE] ?: d.ttsRate,
+            ttsPitch = this[K.TTS_PITCH] ?: d.ttsPitch,
             customInstructions = this[K.INSTRUCTIONS] ?: d.customInstructions,
             historyWindow = this[K.HISTORY] ?: d.historyWindow,
             logRetentionDays = this[K.RETENTION] ?: d.logRetentionDays,
@@ -155,6 +164,9 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
         this[K.DYNAMIC] = s.dynamicColor
         this[K.AUTO_SPEAK] = s.autoSpeak
         this[K.VOICE_LANG] = s.voiceLanguage
+        this[K.TTS_VOICE] = s.ttsVoice
+        this[K.TTS_RATE] = s.ttsRate
+        this[K.TTS_PITCH] = s.ttsPitch
         this[K.INSTRUCTIONS] = s.customInstructions
         this[K.HISTORY] = s.historyWindow
         this[K.RETENTION] = s.logRetentionDays

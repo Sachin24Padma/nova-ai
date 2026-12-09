@@ -3,9 +3,11 @@ package com.nova.ai.ai
 import com.nova.ai.data.settings.AppSettings
 import com.nova.ai.data.settings.SettingsRepository
 import com.nova.ai.security.SecureKeyStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,16 +35,75 @@ class LlmService @Inject constructor(
 
     suspend fun isConfigured(): Boolean = runCatching { configFor(settings.current().provider, settings.current()) }.isSuccess
 
+    /** Models tried, in order, when the chosen one is overloaded ("high demand"), rate limited or briefly down. */
+    internal fun fallbackModels(id: ProviderId, current: String): List<String> {
+        val list = when (id) {
+            ProviderId.GEMINI -> listOf("gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-1.5-flash")
+            ProviderId.OPENAI -> listOf("gpt-4o-mini")
+            else -> emptyList()
+        }
+        return list.filter { !it.equals(current.removePrefix("models/"), ignoreCase = true) }.take(2)
+    }
+
+    internal fun isTransient(e: Throwable): Boolean = when (e) {
+        is LlmException -> e.httpCode in listOf(408, 429, 500, 502, 503, 504)
+        is IOException -> true
+        else -> false
+    }
+
+    /** Same request, with short retries and then lighter fallback models. Never retries after text has started streaming. */
     fun stream(request: LlmRequest): Flow<String> = flow {
         val s = settings.current()
-        val config = configFor(s.provider, s)
-        emitAll(providerFor(config.provider).stream(config, request))
+        val base = configFor(s.provider, s)
+        val models = listOf(base.model) + fallbackModels(base.provider, base.model)
+        var lastError: Throwable? = null
+        for ((index, model) in models.withIndex()) {
+            val config = base.copy(model = model)
+            val attempts = if (index == 0) 3 else 1
+            for (attempt in 1..attempts) {
+                var emitted = false
+                try {
+                    providerFor(config.provider).stream(config, request).collect { emitted = true; emit(it) }
+                    return@flow
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (emitted || !isTransient(e)) throw e
+                    lastError = e
+                    if (attempt < attempts) delay(1500L * attempt)
+                }
+            }
+        }
+        throw LlmException(
+            "The AI model is very busy right now (high demand) and the backup models were busy too. Please try again in a minute, or pick another model in Settings → AI models. (${lastError?.message.orEmpty().take(120)})",
+            (lastError as? LlmException)?.httpCode,
+        )
     }
 
     suspend fun complete(request: LlmRequest): String {
         val s = settings.current()
-        val config = configFor(s.provider, s)
-        return providerFor(config.provider).complete(config, request)
+        val base = configFor(s.provider, s)
+        val models = listOf(base.model) + fallbackModels(base.provider, base.model)
+        var lastError: Throwable? = null
+        for ((index, model) in models.withIndex()) {
+            val config = base.copy(model = model)
+            val attempts = if (index == 0) 3 else 1
+            for (attempt in 1..attempts) {
+                try {
+                    return providerFor(config.provider).complete(config, request)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (!isTransient(e)) throw e
+                    lastError = e
+                    if (attempt < attempts) delay(1500L * attempt)
+                }
+            }
+        }
+        throw LlmException(
+            "The AI model is very busy right now (high demand) and the backup models were busy too. Please try again in a minute, or pick another model in Settings → AI models. (${lastError?.message.orEmpty().take(120)})",
+            (lastError as? LlmException)?.httpCode,
+        )
     }
 
     suspend fun listModels(id: ProviderId): List<String> {

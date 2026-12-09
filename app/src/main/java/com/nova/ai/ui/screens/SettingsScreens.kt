@@ -126,6 +126,7 @@ class SettingsViewModel @Inject constructor(
     private val runs: WorkflowRunDao,
     private val logs: ActivityLogRepository,
     private val greeting: com.nova.ai.greeting.GreetingScheduler,
+    val tts: com.nova.ai.voice.TtsController,
 ) : ViewModel() {
     val settings = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     private val _message = MutableStateFlow<String?>(null)
@@ -201,6 +202,30 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit, vm: Setting
                             FilterChip(s.voiceLanguage == tag, { vm.update { it.copy(voiceLanguage = tag) } }, { Text(label) })
                         }
                     }
+                    Text("Voice (speaker)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                    var voices by remember { mutableStateOf(emptyList<com.nova.ai.voice.VoiceInfo>()) }
+                    var showVoices by remember { mutableStateOf(false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { voices = vm.tts.installedVoices(); showVoices = !showVoices }) { Text(if (showVoices) "Hide voices" else "Choose voice") }
+                        OutlinedButton(onClick = { vm.tts.speak("Namaste! Main Nova hoon. Ye meri awaaz hai.") }) { Text("Test voice") }
+                    }
+                    Text(
+                        if (s.ttsVoice.isBlank()) "Automatic: NOVA picks a female voice if your phone has one." else "Selected: ${s.ttsVoice}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (showVoices) {
+                        if (voices.isEmpty()) {
+                            Text("No voices found. Install or update “Speech Recognition & Synthesis by Google” and download Hindi / English (India) voice data in Android Settings → Text-to-speech.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        FilterChip(s.ttsVoice.isBlank(), { vm.update { it.copy(ttsVoice = "") } }, { Text("Automatic (female)") })
+                        voices.forEach { v ->
+                            FilterChip(s.ttsVoice == v.name, { vm.update { it.copy(ttsVoice = v.name) }; vm.tts.speak("Namaste! Main Nova hoon.") }, { Text("${v.localeTag} · ${v.name.substringAfter("-x-", v.name)}${if (com.nova.ai.voice.VoicePicker.isLikelyFemale(v)) " ♀" else ""}") })
+                        }
+                    }
+                    Text("Speed", style = MaterialTheme.typography.bodySmall)
+                    Slider(s.ttsRate, { v -> vm.update { it.copy(ttsRate = v) } }, valueRange = 0.6f..1.5f)
+                    Text("Pitch (higher = more feminine)", style = MaterialTheme.typography.bodySmall)
+                    Slider(s.ttsPitch, { v -> vm.update { it.copy(ttsPitch = v) } }, valueRange = 0.8f..1.4f)
                     Text("Replies are spoken in Hindi automatically when written in Devanagari.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

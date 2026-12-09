@@ -12,6 +12,7 @@ import com.nova.ai.util.LanguageDetector
 import com.nova.ai.util.SpeechText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.StateFlow
@@ -108,7 +109,19 @@ class SpeechController(
 
 /** Text-to-speech with automatic Hindi/English voice selection by script. */
 @Singleton
-class TtsController @Inject constructor(@ApplicationContext private val context: Context) : TextToSpeech.OnInitListener {
+class TtsController @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settingsRepo: com.nova.ai.data.settings.SettingsRepository,
+) : TextToSpeech.OnInitListener {
+
+    @Volatile private var preferredVoice = ""
+    @Volatile private var rate = 1.0f
+    @Volatile private var pitch = 1.1f
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    init {
+        scope.launch { settingsRepo.settings.collect { preferredVoice = it.ttsVoice; rate = it.ttsRate; pitch = it.ttsPitch } }
+    }
+
 
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -162,7 +175,29 @@ class TtsController @Inject constructor(@ApplicationContext private val context:
         val locale = if (LanguageDetector.isDevanagari(text)) Locale("hi", "IN") else Locale("en", "IN")
         val result = engine.setLanguage(locale)
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) engine.setLanguage(Locale.getDefault())
+        runCatching {
+            val infos = engine.voices.orEmpty().map {
+                VoiceInfo(it.name, it.locale.toLanguageTag(), it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED), it.quality)
+            }
+            VoicePicker.pick(infos, locale.toLanguageTag(), preferredVoice)?.let { name ->
+                engine.voices.firstOrNull { it.name == name }?.let { engine.voice = it }
+            }
+        }
+        engine.setSpeechRate(rate)
+        engine.setPitch(pitch)
         engine.speak(text.take(3900), TextToSpeech.QUEUE_FLUSH, null, "nova-${System.currentTimeMillis()}")
+    }
+
+    /** Voices installed for Hindi/English, for the voice picker in Settings. */
+    fun installedVoices(): List<VoiceInfo> {
+        ensure()
+        return runCatching {
+            tts?.voices.orEmpty()
+                .filter { it.locale.language in setOf("hi", "en") }
+                .map { VoiceInfo(it.name, it.locale.toLanguageTag(), it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED), it.quality) }
+                .filter { !it.needsDownload }
+                .sortedWith(compareBy({ it.localeTag }, { !VoicePicker.isLikelyFemale(it) }, { it.name }))
+        }.getOrDefault(emptyList())
     }
 
     fun stop() {
