@@ -57,16 +57,24 @@ class Diagnostics @Inject constructor(
         sb.appendLine("— AI —")
         val hasKey = keys.get(s.provider.keyName).orEmpty().isNotBlank()
         sb.appendLine("[${ok(hasKey || !s.provider.keyRequired)}] ${s.provider.label} key saved: $hasKey, model: ${s.modelFor(s.provider)}")
-        val result = withTimeoutOrNull(25_000) {
-            runCatching { llm.testConnection(s.provider) }
+        suspend fun timed(label: String, ms: Long, block: suspend () -> String): Boolean {
+            val t0 = System.currentTimeMillis()
+            val r = withTimeoutOrNull(ms) { runCatching { block() } }
+            val sec = (System.currentTimeMillis() - t0) / 1000.0
+            return when {
+                r == null -> { sb.appendLine("[FIX] $label: no answer in ${ms / 1000}s"); false }
+                r.isSuccess -> { sb.appendLine("[OK ] $label: ${r.getOrNull()} (${"%.1f".format(java.util.Locale.US, sec)}s)"); true }
+                else -> { sb.appendLine("[FIX] $label failed: ${ErrorMessages.friendly(r.exceptionOrNull()!!).take(260)}"); false }
+            }
         }
-        sb.appendLine(
-            when {
-                result == null -> "[FIX] AI test: timed out (internet slow or blocked)"
-                result.isSuccess -> "[OK ] AI test: replied \"${result.getOrNull()?.take(40)}\""
-                else -> "[FIX] AI test failed: ${ErrorMessages.friendly(result.exceptionOrNull()!!).take(300)}"
-            },
-        )
+        val keyOk = timed("Key + internet (list models)", 20_000) { "${llm.checkKey()} models visible" }
+        if (keyOk) {
+            val chosenOk = timed("Your model ${s.modelFor(s.provider)}", 45_000) { llm.testModel(s.modelFor(s.provider)) }
+            if (!chosenOk) {
+                val backup = llm.fallbackModelsFor(s.provider, s.modelFor(s.provider)).firstOrNull()
+                if (backup != null) timed("Backup model $backup", 45_000) { llm.testModel(backup) }
+            }
+        }
         sb.appendLine()
         sb.appendLine("— Voice —")
         sb.appendLine("[${ok(has(Manifest.permission.RECORD_AUDIO))}] Microphone permission")

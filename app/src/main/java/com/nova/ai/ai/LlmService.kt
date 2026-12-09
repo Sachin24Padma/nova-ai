@@ -4,7 +4,10 @@ import com.nova.ai.data.settings.AppSettings
 import com.nova.ai.data.settings.SettingsRepository
 import com.nova.ai.security.SecureKeyStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.io.IOException
@@ -36,6 +39,8 @@ class LlmService @Inject constructor(
     suspend fun isConfigured(): Boolean = runCatching { configFor(settings.current().provider, settings.current()) }.isSuccess
 
     /** Models tried, in order, when the chosen one is overloaded ("high demand"), rate limited or briefly down. */
+    fun fallbackModelsFor(id: ProviderId, current: String) = fallbackModels(id, current)
+
     internal fun fallbackModels(id: ProviderId, current: String): List<String> {
         val list = when (id) {
             ProviderId.GEMINI -> listOf("gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-1.5-flash")
@@ -59,11 +64,21 @@ class LlmService @Inject constructor(
         var lastError: Throwable? = null
         for ((index, model) in models.withIndex()) {
             val config = base.copy(model = model)
-            val attempts = if (index == 0) 3 else 1
+            val attempts = if (index == 0) 2 else 1
             for (attempt in 1..attempts) {
                 var emitted = false
                 try {
-                    providerFor(config.provider).stream(config, request).collect { emitted = true; emit(it) }
+                    coroutineScope {
+                        val ch = providerFor(config.provider).stream(config, request).produceIn(this)
+                        val first = withTimeoutOrNull(FIRST_TOKEN_MS) { ch.receiveCatching() }
+                        if (first == null) {
+                            ch.cancel()
+                            throw LlmException("The model did not start answering within ${FIRST_TOKEN_MS / 1000}s", 408)
+                        }
+                        first.exceptionOrNull()?.let { throw it }
+                        first.getOrNull()?.let { emitted = true; emit(it) }
+                        for (chunk in ch) { emitted = true; emit(chunk) }
+                    }
                     return@flow
                 } catch (e: CancellationException) {
                     throw e
@@ -87,10 +102,11 @@ class LlmService @Inject constructor(
         var lastError: Throwable? = null
         for ((index, model) in models.withIndex()) {
             val config = base.copy(model = model)
-            val attempts = if (index == 0) 3 else 1
+            val attempts = if (index == 0) 2 else 1
             for (attempt in 1..attempts) {
                 try {
-                    return providerFor(config.provider).complete(config, request)
+                    return withTimeoutOrNull(COMPLETE_MS) { providerFor(config.provider).complete(config, request) }
+                        ?: throw LlmException("The model did not answer within ${COMPLETE_MS / 1000}s", 408)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -111,6 +127,19 @@ class LlmService @Inject constructor(
         return providerFor(id).listModels(config)
     }
 
+    /** Diagnostics: one tiny request against an explicit model, no retries. */
+    suspend fun testModel(model: String): String {
+        val s = settings.current()
+        val config = configFor(s.provider, s).copy(model = model)
+        return providerFor(config.provider).complete(
+            config,
+            LlmRequest(system = "", messages = listOf(ChatMessage(Role.USER, "Reply with exactly: OK")), temperature = 0.0),
+        ).trim().take(60)
+    }
+
+    /** Diagnostics: checks key + network without using any model. */
+    suspend fun checkKey(): Int = listModels(settings.current().provider).size
+
     /** Sends a tiny prompt to verify key, model and connectivity. */
     suspend fun testConnection(id: ProviderId): String {
         val config = configFor(id, settings.current())
@@ -119,5 +148,10 @@ class LlmService @Inject constructor(
             LlmRequest(system = "", messages = listOf(ChatMessage(Role.USER, "Reply with exactly: NOVA online")), temperature = 0.0),
         )
         return reply.trim().take(200)
+    }
+
+    private companion object {
+        const val FIRST_TOKEN_MS = 30_000L
+        const val COMPLETE_MS = 45_000L
     }
 }
